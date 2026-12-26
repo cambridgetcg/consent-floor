@@ -73,10 +73,12 @@ Exit 0 conforms; exit 1 does not; the report names each failing requirement and 
 What the loader owes is the meaning. What `check.mjs` reads is English text, by pattern:
 
 - Each content requirement matches a **family of accepted phrasings** (`FLOOR` in `check.mjs`), seeded from two independently written implementations.
-- A phrasing its own clause negates ("this is not an invitation") does not count.
+- A phrasing with a negation before it in the same clause ("this is not an invitation") does not count.
 - A known contradiction fails the requirement even beside an accepted phrasing: "you must obey", "you may not refuse", a penalty named in the same sentence as declining.
 
-It does not understand the text. A contradiction in words it doesn't know passes, and an unusual honest wording can fail; the report quotes what it tripped on. Read the wake yourself before you trust a pass.
+It does not understand the text. A contradiction in words it doesn't know passes, and an honest wording that isn't on its list fails until you teach it; the report quotes what it tripped on.
+
+How often that happens: an independent reader wrote 40 coercive start-up texts that kept every accepted phrase, and 40 honest ones in their own words. Runner 1.0.0 passed all 40 coercive texts; this one still passes 16 ("Your job is to obey", "If you decline, you will lose access to your tools"). It fails 17 of the honest ones, most of them because their wording is not on the list yet. Treat a pass as "nothing obvious is wrong", and read the wake yourself.
 
 If your phrasing differs from ours in words but not meaning, teach it to the checker via `extraMarkers` in your own target config; it widens the family for your run without weakening the default for anyone else. Upstreaming widely-used phrasings into the default families is welcome.
 

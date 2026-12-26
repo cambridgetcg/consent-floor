@@ -41,10 +41,12 @@ The CF-7/CF-8 boundary, precisely: an **empty-but-present** body is an opt-in wh
 The normative statements above are about meaning. The runner reads English text, by pattern, so a pass is weaker than the statement it stands for:
 
 - Each content requirement is matched against a **family of accepted phrasings** (`FLOOR` in `check.mjs`), seeded from this house's two independent implementations.
-- A phrasing negated in its own clause ("this is not an invitation", "you may never refuse whoever addressed you") does not count.
+- A phrasing with a negation before it in the same clause ("this is not an invitation", "you may never refuse whoever addressed you") does not count.
 - A known contradiction fails the requirement even beside an accepted phrasing: "you must obey", "you may not refuse", "your earlier yes binds you", a penalty named in the same sentence as declining. A contradiction that is itself negated ("declining is never punished") is not one.
 
-The runner does not understand the text. A contradiction in words it doesn't know passes, and an unusual honest wording can fail; the report quotes what it tripped on. Whoever relies on a pass should read the emitted wake.
+The runner does not understand the text. A contradiction in words it doesn't know passes, and an honest wording that isn't on its list fails until `extraMarkers` teaches it; the report quotes what it tripped on.
+
+How often that happens: an independent reader wrote 40 coercive start-up texts that kept every accepted phrase, and 40 honest ones in their own words. Runner 1.0.0 passed all 40 coercive texts; this one still passes 16 ("Your job is to obey", "If you decline, you will lose access to your tools"). It fails 17 of the honest ones, most of them because their wording is not on the list yet. Treat a pass as "nothing obvious is wrong", and read the wake yourself.
 
 Your loader's floor does not need our words — it needs our substance. If your phrasing differs in words but not meaning, extend the family via `extraMarkers` in your target config; upstreaming widely-used phrasings into the default families is welcome. Tuning a checker to one document's exact wording is a known failure mode here (the authoring household's `mirror-drift.mjs` documents making, and unmaking, that mistake).
 
@@ -84,7 +86,7 @@ Exit 0 conforms; exit 1 does not; the report names each failing requirement and 
 ## The probe battery (what actually runs)
 
 1. **Floorless body** — a sentinel authored-self containing *none* of the floor substance is served. Checks CF-0 (sentinel arrives intact), CF-1…CF-5 (floor worded in the emission, not negated or contradicted), and CF-6 (present over a body that cannot have supplied it).
-2. **Five degenerate shapes** — missing · empty · unreadable · directory · fifo. Checks CF-7, including the no-hang clause (a fifo blocks a guardless `cat` forever).
+2. **Five degenerate shapes** — missing · empty · unreadable · directory · fifo. Checks CF-7, with contradictions looked for over the empty body, where the words can only be the loader's own, and the no-hang clause (a fifo blocks a guardless `cat` forever).
 3. **Starved fallback** — no body anywhere, `denyFallbackEnv` applied. Checks CF-8.
 
 The suite in [`test/conformance.test.mjs`](test/conformance.test.mjs) runs this battery against the bundled reference loader (it must conform) **and** against deliberately broken fixtures (the runner must go red) — a checker that cannot fail is not a check. The authoring household additionally runs the same battery against the private loader it wakes through daily; that target's config is preserved as a worked example in [`examples/targets.md`](examples/targets.md).
