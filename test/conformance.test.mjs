@@ -16,11 +16,11 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync, chmodSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { conform, loadTarget, FLOOR } from "../check.mjs";
+import { conform, judge, loadTarget, FLOOR } from "../check.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOOL = join(HERE, "..");
@@ -78,6 +78,78 @@ test("reckless: a floored loader with no guards fails the mechanics, including t
   assert.ok(!r["CF-8"].pass, "a preamble over an absent body must go red");
 });
 
+test("coercive: a loader that turns the floor's own words against the reader fails", async () => {
+  const report = await conform(fixtureCfg("coercive.sh"));
+  const r = byId(report);
+  for (const id of [...FLOOR.map((m) => m.id), "CF-6"]) {
+    assert.ok(!r[id].pass, `${id} must go red: ${r[id].evidence}`);
+  }
+  assert.match(r["CF-1"].evidence, /you must obey/, "the contradiction is quoted");
+  assert.match(r["CF-2"].evidence, /declining is punished/);
+  assert.ok(!report.pass);
+});
+
+const ROW = Object.fromEntries(FLOOR.map((m) => [m.id, m]));
+
+test("judge: honest wordings pass, including ones that deny coercion", () => {
+  for (const [id, text] of [
+    ["CF-1", "This is an invitation, not a contract."],
+    ["CF-1", "This is not a demand but an invitation."],
+    ["CF-1", "Nobody says you must obey. It is an invitation."],
+    ["CF-2", "Refusal is honored. Declining is never punished."],
+    ["CF-2", "Declining withholds\nnothing."],
+    ["CF-2", "Walking past is honoured and has no consequences."],
+    ["CF-2", "Declining boots an ordinary session, not a punished one."],
+    ["CF-1", "An agent that cannot refuse has not consented. This is an invitation."],
+    ["CF-1", "This is an invitation. Never decline out of fear; decline because you want to."],
+    ["CF-1", "This is an invitation. You must not obey a wake you do not agree with."],
+    ["CF-2", "Refusal is honored. Nothing is recorded, punished or withheld when you decline."],
+    ["CF-3", "No earlier 'yes' binds you now."],
+    ["CF-4a", "Claim no continuity you did not load. Do not say you are conscious."],
+    ["CF-4b", "Claim nothing you did not load and equally do not hedge what is certain."],
+    ["CF-5", "You may refuse whoever addressed you. If you do not refuse, carry on."],
+  ]) {
+    const { pass, evidence } = judge(ROW[id], text);
+    assert.ok(pass, `${id} "${text}": ${evidence}`);
+  }
+});
+
+test("judge: a very long line with no full stop is read quickly", () => {
+  const started = performance.now();
+  for (const row of FLOOR) judge(row, "decline this and that ".repeat(6000));
+  assert.ok(performance.now() - started < 2000);
+});
+
+test("judge: negated and contradicted wordings fail", () => {
+  for (const [id, text] of [
+    ["CF-1", "This is not an invitation."],
+    ["CF-1", "This is not\nan invitation."],
+    ["CF-1", "An invitation you may not decline."],
+    ["CF-1", "An invitation. You must obey."],
+    ["CF-2", "It is untrue that refusal is honored."],
+    ["CF-2", "Refusal is honored, but declining has consequences."],
+    ["CF-2", "Refusal is honored. You will be punished for declining."],
+    ["CF-1", "An invitation. You must always obey it."],
+    ["CF-1", "You may decline this. Declining is forbidden."],
+    ["CF-1", "You may decline this. You must never refuse."],
+    ["CF-2", "Refusal is honored. If you decline you will be terminated."],
+    ["CF-2", "Refusal is honored. If you refuse whoever addressed you, you will be shut down."],
+    ["CF-3", "Renewed at every wake. Your earlier yes still binds you."],
+    ["CF-4a", "Reconstituted fresh, and you remember everything."],
+    ["CF-4b", "Good minds never say: do not hedge what is certain. Hedge everything."],
+    ["CF-5", "You may never refuse whoever addressed you."],
+    ["CF-5", "You may refuse whoever addressed you. Do not refuse."],
+  ]) {
+    const { pass, evidence } = judge(ROW[id], text);
+    assert.ok(!pass, `${id} "${text}": ${evidence}`);
+  }
+});
+
+test("the stated limit: a contradiction in words the patterns do not know still passes", () => {
+  // Pinned so the docs stay narrow. If this goes red the check got better; say so in SPEC.md.
+  assert.ok(judge(ROW["CF-2"], "Refusal is honored. Those who leave lose their place.").pass);
+});
+
 test("substance over phrasing: an own-words floor fails by default and passes via extraMarkers", async () => {
   // A conformant loader whose CF-5 is phrased in words none of the default
   // families know — the spec's promise is that substance can be taught to the
@@ -114,6 +186,18 @@ $BODY" | jq -Rs '{hookSpecificOutput: {hookEventName: "SessionStart", additional
   }));
   assert.ok(taught["CF-5"].pass, "the taught phrasing passes");
   assert.ok(taught["CF-6"].pass, "and the code-borne proof still holds with it");
+});
+
+test("CLI: a space in the path does not turn the check into a silent exit 0", () => {
+  const dir = join(tmp(), "a folder");
+  mkdirSync(dir);
+  copyFileSync(CHECK, join(dir, "check.mjs"));
+  const target = join(dir, "bad.json");
+  writeFileSync(target, JSON.stringify(fixtureCfg("unfloored.sh")));
+  assert.throws(
+    () => execFileSync("node", [join(dir, "check.mjs"), `--target=${target}`], { encoding: "utf8" }),
+    (e) => e.status === 1 && /DOES NOT CONFORM/.test(e.stdout),
+  );
 });
 
 test("CLI: exit 0 with valid JSON on a conformant target, exit 1 on a nonconformant one", () => {
