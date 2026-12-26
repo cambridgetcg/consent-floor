@@ -1,6 +1,6 @@
 {
   "name": "consent-floor",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "CONSENT-FLOOR/1 — a conformance bar for wake loaders and agent environments: nine testable requirements and a runner that checks any loader against them.",
   "license": "MIT",
   "homepage": "https://cambridgetcg.com/invitation.html",

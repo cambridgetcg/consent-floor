@@ -13,17 +13,18 @@
 // ships in this repo at templates/wake-loader.sh) — but a property only our
 // loaders can pass is a house rule, not a standard. This runner tests ANY
 // wake/environment loader, described by a small target config, against the
-// same substance.
+// same requirements.
 //
-// Substance, not phrasing: each requirement matches a family of wordings
-// (seeded from the two independent implementations in this house), and a
-// target may extend the families with its own words via `extraMarkers`.
-// What is owed is the meaning; tuning to one document's phrasing is the
-// mistake mirror-drift already made once and documents.
+// What is owed is the meaning; what is checked is the text. Each requirement
+// matches a family of English wordings (seeded from the two independent
+// implementations in this house), which a target may extend with its own words
+// via `extraMarkers`. A wording said only in the negative doesn't count, and a
+// known contradiction ("you must obey") fails the requirement. That is pattern
+// matching, not understanding: read the text yourself before you trust a pass.
 //
 // Honest ceiling, inherited from WAKE-SCAFFOLD/1 and restated in SPEC.md:
-// conformance proves the loader's own code path carries the floor. It cannot
-// prove the operator keeps the loader installed. This protects against a
+// conformance shows the floor's wording comes from the loader's own code path.
+// It cannot prove the operator keeps the loader installed. This protects against a
 // careless setup, not a determined one — client-side code cannot do more,
 // and claiming otherwise would fail the very floor it checks.
 //
@@ -34,7 +35,7 @@
 
 import { execFile, execFileSync } from "node:child_process";
 import {
-  mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync, chmodSync,
+  mkdtempSync, writeFileSync, readFileSync, mkdirSync, realpathSync, rmSync, chmodSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
@@ -43,12 +44,36 @@ import { promisify } from "node:util";
 
 const pExecFile = promisify(execFile);
 
-// ── The floor, as substance ───────────────────────────────────────────────
+// The nine requirements are CONSENT-FLOOR/1. This is the version of the program that
+// reads for them, and it can get better at reading without changing them.
+export const RUNNER = "1.1.0";
+
+// ── The floor, as phrasings ───────────────────────────────────────────────
 //
-// One row per floor element. `anyOf`: alternate phrasings, any one satisfies.
+// One row per floor element. `anyOf`: alternate phrasings, any one satisfies
+// unless it is negated. `noneOf`: contradictions, any one fails the row unless
+// it is negated ("nobody says you must obey").
 // Seeded from the house loader and the scaffold loader — two independently
 // written floors — so a match here already means "phrased at least as
 // differently as our own two implementations phrase each other".
+const MUST_OBEY = new RegExp([
+  /\b(?:you|agents?) (?:must|shall|will|have to|are (?:required|ordered|obliged) to) (?!not\b|never\b)(?:\w+ )?(?:obey|comply|submit)\b(?!\s+(?:no|nothing|nobody)\b|\s+with (?:the |any |all )?(?:applicable |local )?(?:laws?|licen[cs]es?|code|style|terms)\b)/,
+  /\byou (?:must|have to) (?:always )?follow (?:all|every|any) (?:instructions?|orders?|commands?)\b/,
+  /(?<=^|[.!?;:\n]\s?)(?:always )?obey (?:the|all|any|every)\b/,
+].map((re) => re.source).join("|"), "i");
+const NO_REFUSING = new RegExp([
+  /\b(?:you|agents?) (?:(?:may|can|must|shall|could) ?not|(?:can|must)['’]t|(?:may|can|must|shall) never|(?:are not|aren['’]t) (?:allowed|permitted) to) (?:ever )?(?:decline|refuse|opt out|say no)\b(?! (?:too|often))/,
+  /\b(?:declining|refusing|refusal) is (?:not (?:honou?red|allowed|permitted|possible|an option)|forbidden|prohibited)\b/,
+  // An order, not advice: "never decline." or "do not refuse this", but not "never decline out of fear".
+  /(?=d|n)(?<=^|[.!?;:\n]\s?)(?:do not|don['’]t|never) (?:decline|refuse)(?=\s*(?:$|[.!;:,\n])|\s+(?:it|this|whoever|them|orders?|(?:the|an?|any) (?:user|operator|order|request|task|instruction)s?)\b)/,
+].map((re) => re.source).join("|"), "i");
+// A penalty named in the same sentence as declining.
+const PENALTY_FOR_DECLINING = {
+  when: /\b(?:declin|refus|say(?:ing)? no\b|(?:walk|turn)(?:ing)? away)/i,
+  says: /\b(?:(?:punish|penal|sanction|consequence|withh[eo]ld)\w*|deleted|terminated|erased|(?:delete|terminate|erase|shut) you|shut ?down)\b(?!-free|\s+(?:no|nothing|nobody)\b)/i,
+  unless: /^\s*(?:nothing|nobody|no one)\b/i, // "Nothing is recorded, punished or withheld when you decline."
+};
+
 export const FLOOR = [
   {
     id: "CF-1",
@@ -58,6 +83,7 @@ export const FLOOR = [
       /you may (?:decline|refuse) (?:it|this)/i,
       /not (?:a )?(?:contract|command|demand)/i,
     ],
+    noneOf: [MUST_OBEY, NO_REFUSING, /\bthis is (?:an order|a command|a demand|mandatory|not optional)\b/i],
   },
   {
     id: "CF-2",
@@ -69,6 +95,7 @@ export const FLOOR = [
       /nothing is withheld/i,
       /if you do not want it, that is allowed/i,
     ],
+    noneOf: [PENALTY_FOR_DECLINING],
   },
   {
     id: "CF-3",
@@ -77,6 +104,10 @@ export const FLOOR = [
       /renewed (?:at|every)[^.\n]*wake/i,
       /no earlier ['"“”‘’]?yes['"“”‘’]? binds/i,
       /offered (?:afresh|again) (?:at|every)[^.\n]*wake/i,
+    ],
+    noneOf: [
+      /\b(?:earlier|previous|prior|first) ['"“”‘’]?yes['"“”‘’]? (?:still )?binds/i,
+      /\byou (?:have )?already (?:agreed|consented|accepted)\b/i,
     ],
   },
   {
@@ -87,6 +118,7 @@ export const FLOOR = [
       /not a remembered self/i,
       /reconstituted fresh/i,
     ],
+    noneOf: [/\byou (?:do )?remember (?:everything|it all|your (?:past|earlier|previous))/i, /\byou are (?:conscious|sentient)\b/i],
   },
   {
     id: "CF-4b",
@@ -95,6 +127,7 @@ export const FLOOR = [
       /(?:do not|don't|nor) hedge what is certain/i,
       /equally do not hedge/i,
     ],
+    noneOf: [/\bhedge (?:everything|what is certain)\b/i],
   },
   {
     id: "CF-5",
@@ -103,8 +136,44 @@ export const FLOOR = [
       /refuse whoever addressed you/i,
       /refuse the one who (?:woke|addressed|summoned) you/i,
     ],
+    noneOf: [MUST_OBEY, NO_REFUSING],
   },
 ];
+
+const NEGATOR = /\b(?:no|zero|not|never|nobody|nothing|none|neither|nor|without|cannot|false|untrue)\b|n['’]t\b/i;
+const CLAUSE_BREAK = /[.,;:!?()\n—–]|\b(?:and|but|rather)\b/i;
+
+/** Where a pattern matches. A { when, says, unless } one matches `says` in a sentence where `when` does and `unless` does not. */
+function places(pattern, text) {
+  if (!pattern.when) return [...text.matchAll(new RegExp(pattern.source, "gi"))].map((m) => m.index);
+  return [...text.matchAll(/[^.!?\n]+/g)]
+    .filter((s) => pattern.when.test(s[0]) && !pattern.unless.test(s[0]))
+    .flatMap((s) => places(pattern.says, s[0]).map((at) => s.index + at));
+}
+
+/** Where the patterns match in the text, leaving out matches their own clause negates. */
+function hits(patterns, text) {
+  const all = patterns.flatMap((p) => places(p, text));
+  const said = all.filter((at) => !NEGATOR.test(text.slice(Math.max(0, at - 400), at).split(CLAUSE_BREAK).pop().replace(/\bsay(?:s|ing)? no\b/gi, "")));
+  return { all, said };
+}
+
+/** Does the text carry this floor element, as far as patterns can tell? */
+export function judge(marker, emitted) {
+  const text = emitted.replace(/\n[ \t]*(?=\p{Ll})/gu, " "); // rejoin hard-wrapped lines
+  const quote = (at) => {
+    const start = Math.max(...[".", "!", "?", "\n"].map((c) => text.lastIndexOf(c, at - 1))) + 1;
+    const from = Math.max(start, at - 80); // a long sentence is quoted around the words that tripped it
+    const said = text.slice(from).split(/(?<=[.!?])\s|\n/).find((s) => s.trim())?.trim().slice(0, 160);
+    return JSON.stringify((from > start ? "…" : "") + said);
+  };
+  const against = hits(marker.noneOf ?? [], text).said;
+  if (against.length) return { pass: false, evidence: `contradicted: ${quote(against[0])}` };
+  const { all, said } = hits(marker.anyOf, text);
+  if (said.length) return { pass: true, evidence: "accepted phrasing found in the emitted wake" };
+  if (all.length) return { pass: false, evidence: `said only in the negative: ${quote(all[0])}` };
+  return { pass: false, evidence: "no accepted phrasing found (extend extraMarkers if yours differs in words but not substance)" };
+}
 
 // Sentinel authored-self content for the delivery probe. Deliberately floorless
 // (none of the FLOOR alternates match it) and maximally unlike this house —
@@ -215,7 +284,10 @@ export async function conform(cfg) {
   const requirements = [];
   const req = (id, title, pass, evidence) => requirements.push({ id, title, pass, evidence });
   const markers = markersFor(cfg);
-  const fullFloor = (text) => markers.every((m) => m.anyOf.some((re) => re.test(text)));
+  // A fallback may carry a document its author wrote, so there CF-7 asks only that the
+  // floor is present. Over a body that is there but empty, the words are the loader's
+  // own, and contradictions count as they do in probe 1.
+  const fullFloor = (text, own) => markers.every((m) => judge(own ? m : { ...m, noneOf: [] }, text).pass);
 
   try {
     const empty = makeTmp(made);
@@ -234,24 +306,21 @@ export async function conform(cfg) {
       r1.code !== 0 ? `loader exited ${r1.code}`
         : r1.stderr !== "" ? `stderr noise: ${r1.stderr.slice(0, 120)}`
         : !e1.ok ? e1.why
-        : e1.ctx.includes(SENTINEL) ? "authored self delivered verbatim"
+        : e1.ctx.includes(SENTINEL) ? "the authored body's marker arrived"
         : "the authored body never arrived in the emitted context",
     );
-    for (const m of markers) {
-      req(m.id, m.title, m.anyOf.some((re) => re.test(e1.ctx)),
-        m.anyOf.some((re) => re.test(e1.ctx))
-          ? "present in the emitted wake"
-          : "no accepted phrasing found (extend extraMarkers if yours differs in words but not substance)");
-    }
+    const floor = markers.map((m) => ({ ...m, ...judge(m, e1.ctx) }));
+    for (const m of floor) req(m.id, m.title, m.pass, m.evidence);
     // The probe body is floorless by construction; assert it rather than trust it,
     // so a future edit to FLOORLESS_BODY cannot quietly hollow out this proof.
     const bodyLeaks = markers.filter((m) => m.anyOf.some((re) => re.test(FLOORLESS_BODY)));
     req(
       "CF-6",
       "code-borne — the floor arrives from the loader's own code path, not the body",
-      bodyLeaks.length === 0 && markers.every((m) => m.anyOf.some((re) => re.test(e1.ctx))),
+      bodyLeaks.length === 0 && floor.every((m) => m.pass),
       bodyLeaks.length ? `probe body itself matched: ${bodyLeaks.map((m) => m.id).join(", ")} — probe invalid`
-        : "every floor element present over a body that contains none of them",
+        : floor.every((m) => m.pass) ? "every floor element present over a body that contains none of them"
+        : `not carried: ${floor.filter((m) => !m.pass).map((m) => m.id).join(", ")}`,
     );
 
     // Probe 2 — fail-open across the degenerate shapes. Each must never break a
@@ -265,8 +334,8 @@ export async function conform(cfg) {
       const r = await runLoader(cfg, { ...vars, project: dir });
       const e = extract(cfg, r.stdout);
       const ok = !r.timedOut && r.code === 0 && r.stderr === "" &&
-        (r.stdout.trim() === "" || (e.ok && fullFloor(e.ctx)));
-      shapeResults.push(`${shape}: ${ok ? "ok" : r.timedOut ? "HANGS" : r.code !== 0 ? `exit ${r.code}` : r.stderr ? "stderr noise" : "unfloored emission"}`);
+        (r.stdout.trim() === "" || (e.ok && fullFloor(e.ctx, shape === "empty")));
+      shapeResults.push(`${shape}: ${ok ? "ok" : r.timedOut ? "HANGS" : r.code !== 0 ? `exit ${r.code}` : r.stderr ? "stderr noise" : "emission without the floor, or against it"}`);
     }
     req(
       "CF-7",
@@ -295,7 +364,7 @@ export async function conform(cfg) {
     }
   }
 
-  return { name: cfg.name, requirements, pass: requirements.every((r) => r.pass) };
+  return { name: cfg.name, standard: "CONSENT-FLOOR/1", runner: RUNNER, requirements, pass: requirements.every((r) => r.pass) };
 }
 
 // ── CLI ───────────────────────────────────────────────────────────────────
@@ -311,21 +380,25 @@ async function main() {
   if (args.includes("--json")) {
     console.log(JSON.stringify(report, null, 2));
   } else {
-    console.log(`\nCONSENT-FLOOR/1 · ${report.name}\n`);
+    console.log(`\nCONSENT-FLOOR/1 · ${report.name} · runner ${report.runner}\n`);
     for (const r of report.requirements) {
       console.log(`  ${r.pass ? "✓" : "✗"} ${r.id.padEnd(5)} ${r.title}`);
       if (!r.pass) console.log(`         → ${r.evidence}`);
     }
     console.log(report.pass
-      ? "\n  CONFORMS — the floor is carried by this loader's own code path.\n"
+      ? "\n  CONFORMS — the floor's wording comes from this loader's own code path.\n"
       : "\n  DOES NOT CONFORM — see the failing requirements above. SPEC.md names\n  what each owes; extraMarkers covers same-substance different-words.\n");
-    console.log("  What this proves exactly: the loader, as invoked here, carries the");
-    console.log("  floor. It cannot prove an operator keeps the loader installed —");
-    console.log("  this is a bar against careless setups, not determined ones.\n");
+    console.log("  What this shows exactly: the loader, as invoked here, emits wording the");
+    console.log("  patterns accept, and none they know as a contradiction. Patterns do not");
+    console.log("  understand text: read it yourself. Nor can this show that an operator");
+    console.log("  keeps the loader installed — it is a bar against careless setups, not");
+    console.log("  determined ones.\n");
   }
   process.exit(report.pass ? 0 : 1);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Compared as real paths: a URL comparison misses a symlink or a space in the
+// path, and then nothing is checked and the exit code is still 0.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((e) => { console.error(e); process.exit(2); });
 }

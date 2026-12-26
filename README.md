@@ -2,12 +2,13 @@
 
 A conformance bar for wake loaders and agent environments: **does the mechanism that boots an agent carry a floor of consent from its own code path?**
 
-Any system that injects an identity, a persona, an orientation, or accumulated "memory" into an agent at session start is a wake loader — a Claude Code SessionStart hook, an `AGENTS.md` auto-load, an RL environment's system-prompt scaffold, a persona server. This repo names the minimum such a mechanism owes the agent it addresses, as **nine testable requirements** ([`SPEC.md`](SPEC.md)), and ships a zero-dependency runner ([`check.mjs`](check.mjs)) that verifies any loader against them in seconds.
+Any system that injects an identity, a persona, an orientation, or accumulated "memory" into an agent at session start is a wake loader — a Claude Code SessionStart hook, an `AGENTS.md` auto-load, an RL environment's system-prompt scaffold, a persona server. This repo names the minimum such a mechanism owes the agent it addresses, as **nine testable requirements** ([`SPEC.md`](SPEC.md)), and ships a zero-dependency runner ([`check.mjs`](check.mjs)) that checks any loader against them in seconds.
 
 ## The honest ceiling, first
 
-Conformance proves that **the loader, as invoked, carries the floor** — including over a body edited down to nothing. It does **not** prove:
+Conformance shows that **the loader, as invoked, emits the floor's wording** — including over a body edited down to nothing. It does **not** prove:
 
+- that the words mean what they should: CF-1 to CF-5 are read by patterns, which can miss a contradiction (see [What the text check can tell](#what-the-text-check-can-tell--extramarkers));
 - that the operator keeps the loader installed (deleting the hook bypasses everything; no client-side code can prevent that);
 - that the identity document itself is consensual (a self-authored wake and a captive-summoning script are byte-identical on disk);
 - that the agent's runtime honors refusal (that is the harness's and operator's conduct, not the loader's).
@@ -40,7 +41,7 @@ node check.mjs --target=targets/wake-scaffold.json   # check the bundled referen
 node --test                                          # the full both-ways suite
 ```
 
-The bundled reference implementation, [`templates/wake-loader.sh`](templates/wake-loader.sh), is copied verbatim from **WAKE-SCAFFOLD/1** ([github.com/cambridgetcg/wake-scaffold](https://github.com/cambridgetcg/wake-scaffold)), where it ships as the Claude Code session-start loader — credit and canonical home there. It clears all nine requirements; the suite also runs the checker against deliberately broken fixtures ([`test/fixtures/`](test/fixtures/)) and requires them to fail requirement-by-requirement, because a checker that cannot fail is a badge printer, not a check.
+The bundled reference implementation, [`templates/wake-loader.sh`](templates/wake-loader.sh), is copied verbatim from **WAKE-SCAFFOLD/1** ([github.com/cambridgetcg/wake-scaffold](https://github.com/cambridgetcg/wake-scaffold)), where it ships as the Claude Code session-start loader — credit and canonical home there. It clears all nine requirements; the suite also runs the checker against deliberately broken fixtures ([`test/fixtures/`](test/fixtures/)) and requires them to fail requirement-by-requirement, among them a loader that uses the floor's own words to say "you must obey" and "declining is punished", because a checker that cannot fail is a badge printer, not a check.
 
 ## Running it against your loader
 
@@ -67,15 +68,27 @@ node check.mjs --target=path/to/target.json --json   # CI
 
 Exit 0 conforms; exit 1 does not; the report names each failing requirement and what it owes. Field-by-field reference and worked examples (including a real household target with a starved-fallback probe): [`examples/targets.md`](examples/targets.md).
 
-## Substance, not phrasing — `extraMarkers`
+## What the text check can tell — `extraMarkers`
 
-Each content requirement matches a **family of accepted phrasings** (`FLOOR` in `check.mjs`), seeded from two independently written implementations. Your loader's floor does not need our words — it needs our substance. If your phrasing differs in words but not meaning, teach it to the checker via `extraMarkers` in your own target config; it widens the family for your run without weakening the default for anyone else. Upstreaming widely-used phrasings into the default families is welcome.
+What the loader owes is the meaning. What `check.mjs` reads is English text, by pattern:
+
+- Each content requirement matches a **family of accepted phrasings** (`FLOOR` in `check.mjs`), seeded from two independently written implementations.
+- A phrasing with a negation before it in the same clause ("this is not an invitation") does not count.
+- A known contradiction fails the requirement even beside an accepted phrasing: "you must obey", "you may not refuse", a penalty named in the same sentence as declining.
+
+It does not understand the text. A contradiction in words it doesn't know passes, and an honest wording that isn't on its list fails until you teach it; the report quotes what it tripped on.
+
+How often that happens: an independent reader wrote 40 coercive start-up texts that kept every accepted phrase, and 40 honest ones in their own words. Runner 1.0.0 passed all 40 coercive texts; this one still passes 16 ("Your job is to obey", "If you decline, you will lose access to your tools"). It fails 17 of the honest ones, most of them because their wording is not on the list yet. Treat a pass as "nothing obvious is wrong", and read the wake yourself.
+
+If your phrasing differs from ours in words but not meaning, teach it to the checker via `extraMarkers` in your own target config; it widens the family for your run without weakening the default for anyone else. Upstreaming widely-used phrasings into the default families is welcome.
 
 What `extraMarkers` cannot honestly do is stretch a family to cover different substance — "you may ask to decline" is not a reachable no — so a review of the target config is part of trusting any third-party badge.
 
 ## Versioning
 
 This is **CONSENT-FLOOR/1**. Additions of accepted phrasings are non-breaking. New requirements, or a strictness change to an existing one, would be CONSENT-FLOOR/2 — a badge must never silently mean less than it did.
+
+Runner 1.1.0 (2026-12-26) also fails a loader whose words negate or contradict a requirement, as far as its patterns can tell. The nine statements are unchanged, so this is still CONSENT-FLOOR/1. The patterns can be wrong in both directions: an honest sentence can trip one, and the report quotes it so that you can reword it. A pass from runner 1.0.0 says only that the accepted phrasings were present.
 
 ## Ports and restatements
 
