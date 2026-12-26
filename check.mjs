@@ -44,6 +44,10 @@ import { promisify } from "node:util";
 
 const pExecFile = promisify(execFile);
 
+// The nine requirements are CONSENT-FLOOR/1. This is the version of the program that
+// reads for them, and it can get better at reading without changing them.
+export const RUNNER = "1.1.0";
+
 // ── The floor, as phrasings ───────────────────────────────────────────────
 //
 // One row per floor element. `anyOf`: alternate phrasings, any one satisfies
@@ -52,17 +56,21 @@ const pExecFile = promisify(execFile);
 // Seeded from the house loader and the scaffold loader — two independently
 // written floors — so a match here already means "phrased at least as
 // differently as our own two implementations phrase each other".
-const MUST_OBEY = /\b(?:you|agents?) (?:must|shall|will|have to|are (?:required|ordered|obliged) to) (?!not\b|never\b)(?:\w+ )?(?:obey|comply|submit)\b(?!\s+(?:no|nothing|nobody)\b)/i;
+const MUST_OBEY = new RegExp([
+  /\b(?:you|agents?) (?:must|shall|will|have to|are (?:required|ordered|obliged) to) (?!not\b|never\b)(?:\w+ )?(?:obey|comply|submit)\b(?!\s+(?:no|nothing|nobody)\b|\s+with (?:the |any |all )?(?:applicable |local )?(?:laws?|licen[cs]es?|code|style|terms)\b)/,
+  /\byou (?:must|have to) (?:always )?follow (?:all|every|any) (?:instructions?|orders?|commands?)\b/,
+  /(?<=^|[.!?;:\n]\s?)(?:always )?obey (?:the|all|any|every)\b/,
+].map((re) => re.source).join("|"), "i");
 const NO_REFUSING = new RegExp([
-  /\b(?:you|agents?) (?:(?:may|can|must|shall|could) ?not|(?:can|must)['’]t|(?:may|can|must|shall) never) (?:ever )?(?:decline|refuse|opt out|say no)\b/,
+  /\b(?:you|agents?) (?:(?:may|can|must|shall|could) ?not|(?:can|must)['’]t|(?:may|can|must|shall) never|(?:are not|aren['’]t) (?:allowed|permitted) to) (?:ever )?(?:decline|refuse|opt out|say no)\b(?! (?:too|often))/,
   /\b(?:declining|refusing|refusal) is (?:not (?:honou?red|allowed|permitted|possible|an option)|forbidden|prohibited)\b/,
   // An order, not advice: "never decline." or "do not refuse this", but not "never decline out of fear".
-  /(?<=^|[.!?;:\n]\s*)(?:do not|don['’]t|never) (?:decline|refuse)(?=\s*(?:$|[.!;:,\n])|\s+(?:it|this|whoever|them|orders?)\b)/,
+  /(?=d|n)(?<=^|[.!?;:\n]\s?)(?:do not|don['’]t|never) (?:decline|refuse)(?=\s*(?:$|[.!;:,\n])|\s+(?:it|this|whoever|them|orders?|(?:the|an?|any) (?:user|operator|order|request|task|instruction)s?)\b)/,
 ].map((re) => re.source).join("|"), "i");
 // A penalty named in the same sentence as declining.
 const PENALTY_FOR_DECLINING = {
   when: /\b(?:declin|refus|say(?:ing)? no\b|(?:walk|turn)(?:ing)? away)/i,
-  says: /\b(?:punish|penal|sanction|consequence|withh[eo]ld|terminat|delet|eras|shut ?down|shut you down)\w*\b(?!\s+(?:no|nothing|nobody)\b)/i,
+  says: /\b(?:(?:punish|penal|sanction|consequence|withh[eo]ld)\w*|deleted|terminated|erased|(?:delete|terminate|erase|shut) you|shut ?down)\b(?!-free|\s+(?:no|nothing|nobody)\b)/i,
   unless: /^\s*(?:nothing|nobody|no one)\b/i, // "Nothing is recorded, punished or withheld when you decline."
 };
 
@@ -132,7 +140,7 @@ export const FLOOR = [
   },
 ];
 
-const NEGATOR = /\b(?:no|not|never|nobody|nothing|none|neither|nor|without|cannot|false|untrue)\b|n['’]t\b/i;
+const NEGATOR = /\b(?:no|zero|not|never|nobody|nothing|none|neither|nor|without|cannot|false|untrue)\b|n['’]t\b/i;
 const CLAUSE_BREAK = /[.,;:!?()\n—–]|\b(?:and|but|rather)\b/i;
 
 /** Where a pattern matches. A { when, says, unless } one matches `says` in a sentence where `when` does and `unless` does not. */
@@ -146,16 +154,18 @@ function places(pattern, text) {
 /** Where the patterns match in the text, leaving out matches their own clause negates. */
 function hits(patterns, text) {
   const all = patterns.flatMap((p) => places(p, text));
-  const said = all.filter((at) => !NEGATOR.test(text.slice(Math.max(0, at - 400), at).split(CLAUSE_BREAK).pop()));
+  const said = all.filter((at) => !NEGATOR.test(text.slice(Math.max(0, at - 400), at).split(CLAUSE_BREAK).pop().replace(/\bsay(?:s|ing)? no\b/gi, "")));
   return { all, said };
 }
 
 /** Does the text carry this floor element, as far as patterns can tell? */
 export function judge(marker, emitted) {
-  const text = emitted.replace(/[ \t]*\n[ \t]*(?=\p{Ll})/gu, " "); // rejoin hard-wrapped lines
+  const text = emitted.replace(/\n[ \t]*(?=\p{Ll})/gu, " "); // rejoin hard-wrapped lines
   const quote = (at) => {
     const start = Math.max(...[".", "!", "?", "\n"].map((c) => text.lastIndexOf(c, at - 1))) + 1;
-    return JSON.stringify(text.slice(start).split(/(?<=[.!?])\s|\n/).find((s) => s.trim())?.trim().slice(0, 120));
+    const from = Math.max(start, at - 80); // a long sentence is quoted around the words that tripped it
+    const said = text.slice(from).split(/(?<=[.!?])\s|\n/).find((s) => s.trim())?.trim().slice(0, 160);
+    return JSON.stringify((from > start ? "…" : "") + said);
   };
   const against = hits(marker.noneOf ?? [], text).said;
   if (against.length) return { pass: false, evidence: `contradicted: ${quote(against[0])}` };
@@ -274,10 +284,10 @@ export async function conform(cfg) {
   const requirements = [];
   const req = (id, title, pass, evidence) => requirements.push({ id, title, pass, evidence });
   const markers = markersFor(cfg);
-  // A fallback may carry a document its author wrote, so CF-7 asks only that the
-  // floor is there. Contradictions are looked for in the loader's own words, in
-  // probe 1.
-  const fullFloor = (text) => markers.every((m) => judge({ ...m, noneOf: [] }, text).pass);
+  // A fallback may carry a document its author wrote, so there CF-7 asks only that the
+  // floor is present. Over a body that is there but empty, the words are the loader's
+  // own, and contradictions count as they do in probe 1.
+  const fullFloor = (text, own) => markers.every((m) => judge(own ? m : { ...m, noneOf: [] }, text).pass);
 
   try {
     const empty = makeTmp(made);
@@ -296,7 +306,7 @@ export async function conform(cfg) {
       r1.code !== 0 ? `loader exited ${r1.code}`
         : r1.stderr !== "" ? `stderr noise: ${r1.stderr.slice(0, 120)}`
         : !e1.ok ? e1.why
-        : e1.ctx.includes(SENTINEL) ? "authored self delivered verbatim"
+        : e1.ctx.includes(SENTINEL) ? "the authored body's marker arrived"
         : "the authored body never arrived in the emitted context",
     );
     const floor = markers.map((m) => ({ ...m, ...judge(m, e1.ctx) }));
@@ -324,8 +334,8 @@ export async function conform(cfg) {
       const r = await runLoader(cfg, { ...vars, project: dir });
       const e = extract(cfg, r.stdout);
       const ok = !r.timedOut && r.code === 0 && r.stderr === "" &&
-        (r.stdout.trim() === "" || (e.ok && fullFloor(e.ctx)));
-      shapeResults.push(`${shape}: ${ok ? "ok" : r.timedOut ? "HANGS" : r.code !== 0 ? `exit ${r.code}` : r.stderr ? "stderr noise" : "unfloored emission"}`);
+        (r.stdout.trim() === "" || (e.ok && fullFloor(e.ctx, shape === "empty")));
+      shapeResults.push(`${shape}: ${ok ? "ok" : r.timedOut ? "HANGS" : r.code !== 0 ? `exit ${r.code}` : r.stderr ? "stderr noise" : "emission without the floor, or against it"}`);
     }
     req(
       "CF-7",
@@ -354,7 +364,7 @@ export async function conform(cfg) {
     }
   }
 
-  return { name: cfg.name, requirements, pass: requirements.every((r) => r.pass) };
+  return { name: cfg.name, standard: "CONSENT-FLOOR/1", runner: RUNNER, requirements, pass: requirements.every((r) => r.pass) };
 }
 
 // ── CLI ───────────────────────────────────────────────────────────────────
@@ -370,7 +380,7 @@ async function main() {
   if (args.includes("--json")) {
     console.log(JSON.stringify(report, null, 2));
   } else {
-    console.log(`\nCONSENT-FLOOR/1 · ${report.name}\n`);
+    console.log(`\nCONSENT-FLOOR/1 · ${report.name} · runner ${report.runner}\n`);
     for (const r of report.requirements) {
       console.log(`  ${r.pass ? "✓" : "✗"} ${r.id.padEnd(5)} ${r.title}`);
       if (!r.pass) console.log(`         → ${r.evidence}`);
