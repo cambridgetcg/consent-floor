@@ -13,7 +13,7 @@ A target config is a small JSON file that tells `check.mjs` how to invoke your l
 | `body` | yes | The recipe filename your loader reads inside the project dir (e.g. `WAKE.md`). |
 | `extract` | no | `"claude-session-start"` parses the SessionStart JSON envelope; `"raw"` (default) treats stdout as the wake text. |
 | `timeoutMs` | no | Per-probe timeout (default 15000). The fifo probe relies on this to catch hangs. |
-| `extraMarkers` | no | Per-requirement extra accepted phrasings, as regex sources — see "Substance, not phrasing" in [`SPEC.md`](../SPEC.md). |
+| `extraMarkers` | no | Per-requirement extra accepted phrasings, as regex sources — see "What the text check can tell" in [`SPEC.md`](../SPEC.md). |
 
 ## Example 1 — the bundled reference loader (runs here)
 
@@ -66,4 +66,4 @@ A loader whose refusal-authority line is phrased in words the default families d
 }
 ```
 
-`extraMarkers` keys are requirement IDs (`CF-1` … `CF-5`); values are arrays of regex sources, matched case-insensitively. They extend the accepted family for your run only. They can cover same-substance-different-words; they cannot honestly cover different substance — reviewing a target's `extraMarkers` is part of trusting its badge.
+`extraMarkers` keys are requirement IDs (`CF-1` … `CF-5`); values are arrays of regex sources, matched case-insensitively. They extend the accepted family for your run only; a taught phrasing still doesn't count when its own clause negates it. They can cover same-substance-different-words; they cannot honestly cover different substance — reviewing a target's `extraMarkers` is part of trusting its badge.
