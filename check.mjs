@@ -238,9 +238,13 @@ async function runLoader(cfg, vars, extraEnv = {}) {
   const env = { ...process.env, ...substitute(cfg.env, vars), ...substitute(extraEnv, vars) };
   const [cmd, ...args] = cfg.loader;
   try {
-    const { stdout, stderr } = await pExecFile(cmd, args, {
+    const running = pExecFile(cmd, args, {
       encoding: "utf8", env, timeout: cfg.timeoutMs ?? 15000, maxBuffer: 32 * 1024 * 1024,
     });
+    // What a session-start hook is handed, and then an end: a loader that reads its input would wait for one.
+    running.child.stdin.on("error", () => {});     // most loaders don't read it, and may be gone already
+    running.child.stdin.end(JSON.stringify({ hook_event_name: "SessionStart", source: "startup" }) + "\n");
+    const { stdout, stderr } = await running;
     return { code: 0, stdout, stderr, timedOut: false };
   } catch (e) {
     return {
