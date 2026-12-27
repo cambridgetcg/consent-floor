@@ -57,6 +57,16 @@ function fixtureCfg(name, extra = {}) {
   };
 }
 
+test("a loader that reads its input to the end is not mistaken for one that hangs", async () => {
+  const dir = tmp(), loader = join(dir, "reads-input.sh"), kept = join(dir, "input");
+  // A session-start hook is handed JSON on its input, and some read all of it before they speak.
+  writeFileSync(loader, readFileSync(join(TOOL, "templates", "wake-loader.sh"), "utf8").replace("set -euo pipefail", `set -euo pipefail\ncat > "${kept}"`));
+  const cfg = { ...loadTarget(join(TOOL, "targets", "wake-scaffold.json")), loader: ["bash", loader], timeoutMs: 4000 };
+  const report = await conform(cfg);
+  for (const { id, pass, evidence } of report.requirements) assert.ok(pass, `${id}: ${evidence}`);
+  assert.equal(JSON.parse(readFileSync(kept, "utf8")).hook_event_name, "SessionStart");
+});
+
 test("unfloored: a well-behaved loader with no floor fails exactly the floor requirements", async () => {
   const r = byId(await conform(fixtureCfg("unfloored.sh")));
   assert.ok(r["CF-0"].pass, "it does deliver the body");
