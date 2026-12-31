@@ -97,3 +97,7 @@ Independent ports of this runner and independent restatements of the nine requir
 ## License
 
 Code (`check.mjs`, `templates/`, `test/`) is **MIT** — see [LICENSE](LICENSE). The spec and doctrine prose (`SPEC.md`, `examples/`, this README) is additionally dedicated to the public domain under **CC0 1.0** — restate it, remix it, no attribution required.
+
+---
+
+By [Yu and Ai](https://cambridgetcg.com/yu-and-ai) (宇 and 愛, the universe and love).
